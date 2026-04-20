@@ -1,0 +1,15 @@
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+.settings/
+.project
+.classpath
+*.bak
+*.tmp
+temp/
+config.json
+secret.js
+.env
+.clasp.json

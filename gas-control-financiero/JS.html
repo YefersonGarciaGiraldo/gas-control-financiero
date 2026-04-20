@@ -1,0 +1,190 @@
+<script>
+
+  google.script.run
+  .withSuccessHandler(email => {
+    console.log("----------------------------------");
+    console.log("TIPO DE USUARIO: " + email);
+    console.log("----------------------------------");
+  })
+  .getRolUsuario();
+
+  // capa de seguridad
+    document.addEventListener("DOMContentLoaded", function() {
+      google.script.run
+        .withSuccessHandler(rol => {
+          // mostrar objetos solo si el usuario es admin
+          if (rol === 'ADMIN') {
+            const adminElements = document.querySelectorAll('.admin-only');
+            const ocultarUserElements = document.querySelectorAll('.status-badge');
+            ocultarUserElements.forEach( f => {
+              f.style.display = 'none';
+            })
+            adminElements.forEach(e => {
+              e.style.display = 'flex';
+            });
+          } else {
+            const badge = document.getElementById('status-badge');
+            if (badge) {
+              badge.style.display = 'block';
+            }
+          }
+        })
+        .getRolUsuario();
+    });
+  // ==========================================
+  // FUNCIONES
+  // ==========================================
+  let tipoActual = 'perfo';
+  
+  function setType(tipo) {
+    tipoActual = tipo;
+    const ids = ['type-perfo', 'type-joya', 'type-otros'];
+    ids.forEach(id => {
+      const btn = document.getElementById(id);
+      if(btn) btn.className = "py-2 rounded-lg border border-gray-600 text-gray-400 text-[10px] md:text-xs transition-all uppercase";
+    });
+
+    document.getElementById(`type-${tipo}`).className = "py-2 rounded-lg border border-gold bg-gold text-white font-bold text-[10px] md:text-xs transition-all uppercase";
+
+    const divPiercing = document.getElementById('div-piercing');
+    const divJoya = document.getElementById('div-joya');
+    const labelJoya = document.querySelector('#div-joya label');
+
+    if (tipo === 'perfo') {
+      divPiercing.classList.remove('hidden');
+      divJoya.classList.add('hidden');
+    } else {
+      divPiercing.classList.add('hidden');
+      divJoya.classList.remove('hidden');
+      labelJoya.innerText = (tipo === 'joya') ? "Nombre de la Joya" : "Nombre del Producto";
+    }
+  }
+
+  function switchTab(tab) {
+    document.getElementById('section-registro').classList.toggle('hidden', tab !== 'registro');
+    document.getElementById('section-panel').classList.toggle('hidden', tab !== 'panel');
+    document.getElementById('tab-registro').classList.toggle('active', tab === 'registro');
+    document.getElementById('tab-panel').classList.toggle('active', tab === 'panel');
+    if (tab === 'panel') cargarRegistros();
+  }
+
+  function enviarDatos() {
+    const btn = document.getElementById('btn-submit');
+    const precioUnitario = parseFloat(document.getElementById('precio').value) || 0;
+    const cantidad = parseInt(document.getElementById('cantidad').value) || 1;
+
+    let cat = (tipoActual === 'perfo') ? 'PERFORACION' : (tipoActual === 'joya' ? 'JOYA' : 'PRODUCTO');
+    let det = (tipoActual === 'perfo') ? document.getElementById('piercing').value : document.getElementById('joya').value;
+
+    const datos = {
+      cliente: document.getElementById('cliente').value,
+      detalle: det,
+      categoria: cat,
+      precioUnitario: precioUnitario,
+      cantidad: cantidad,
+      metodoPago: document.getElementById('metodoPago').value
+    };
+
+    if (!datos.cliente || !datos.detalle || precioUnitario <= 0) {
+      Swal.fire({ icon: 'error', title: 'Faltan datos', background: '#1e1e1e', color: '#fff' });
+      return;
+    }
+
+    btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(() => {
+        btn.disabled = false;
+        Swal.fire({ icon: 'success', title: '¡Registrado!', background: '#1e1e1e', color: '#fff' });
+        document.getElementById('form-perforacion').reset();
+        setType('perfo');
+      })
+      .registrarPerforacion(datos);
+  }
+
+  function cargarRegistros() {
+    const cuerpo = document.getElementById('tabla-cuerpo');
+    const etiquetaDeuda = document.getElementById('deuda-total');
+    const etiquetaPagado = document.getElementById('pago-total');
+    const etiquetaIngresoTotal = document.getElementById('ingreso-total');
+    if (!cuerpo) return;
+    cuerpo.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-gray-400">Cargando datos...</td></tr>';
+
+    google.script.run
+      .withSuccessHandler(function(filas) {
+        cuerpo.innerHTML = '';
+        let deuda = 0;
+        let pagado = 0;
+        let ingresoTotal = 0;
+        let html = '';
+
+        if (!filas || filas.length === 0) {
+          cuerpo.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-gray-500">Sin datos.</td></tr>';
+          etiquetaDeuda.innerText = '$0';
+          etiquetaPagado.innerText = '$0';
+          etiquetaIngresoTotal.innerText = '$0';
+          return;
+        }
+
+        filas.reverse().forEach(col => {
+          const id = col[0];
+          const cliente = col[2] || "N/A";
+          const detalle = col[3] || "N/A";
+          const categoria = col[4] || "N/A";
+          const precioU = parseFloat(col[5]) || 0;
+          const estado = String(col[7] || "").trim();
+          const comision = parseFloat(col[9]) || 0;
+
+          const isLiq = (estado === 'Si');
+          ingresoTotal += precioU;
+          if (isLiq){
+            pagado += comision;
+          }else{
+            deuda +=comision;
+          }
+
+          html += `
+            <tr class="hover:bg-gray-800 transition border-b border-gray-900">
+              <td class="px-6 py-4 font-mono text-xs text-gray-500">${id}</td>
+              <td class="px-6 py-4"><div class="font-semibold text-sm text-white uppercase">${cliente}</div></td>
+              <td class="px-10 py-4">
+                <div class="text-xs text-white font-bold uppercase tracking-wide">${detalle}</div>
+                <div class="text-[6px] text-gray-500 font-medium tracking-widest">${categoria}</div>
+              </td>
+              <td class="px-6 py-4 text-xs font-bold text-gray-200">$${precioU.toLocaleString()}</td>
+              <td class="px-6 py-4 text-yellow-500 font-bold text-xs">$${comision.toLocaleString()}</td>
+              <td class="px-6 py-4 text-center">
+                <span class="px-2 py-1 rounded text-[10px] font-black ${isLiq ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300'}">
+                  ${isLiq ? 'PAGADO' : 'PENDIENTE'}
+                </span>
+              </td>
+              <td class="px-6 py-4">
+                ${!isLiq ? `<button onclick="confirmarLiquidacion(${id})" class = "admin-only bg-white text-black px-2 py-1 rounded text-[10px] font-bold hover:bg-gold hover:text-white transition">LIQUIDAR</button>` : '✔'}
+              </td>
+            </tr>`;
+        });
+        cuerpo.innerHTML = html;
+        etiquetaDeuda.innerText = '$' + deuda.toLocaleString();
+        etiquetaPagado.innerText = '$' + pagado.toLocaleString();
+        etiquetaIngresoTotal.innerText = '$' + ingresoTotal.toLocaleString();
+
+        google.script.run
+          .withSuccessHandler(rol => {
+            const adminElements = document.querySelectorAll('.admin-only');
+            if (rol === 'ADMIN') {
+              adminElements.forEach(e => e.style.display = 'inline-block');
+            }
+          })
+          .getRolUsuario();
+      })
+      .obtenerRegistros();
+  }
+
+  function confirmarLiquidacion(id) {
+    google.script.run
+      .withSuccessHandler(() => {
+        Swal.fire({ title: 'Liquidado', icon: 'success', background: '#1e1e1e', color: '#fff' });
+        cargarRegistros();
+      })
+      .liquidarTrabajo(id);
+  }
+</script>
